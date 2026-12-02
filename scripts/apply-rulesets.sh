@@ -107,7 +107,8 @@ drift_fields() {
     def keep($keys): with_entries(select(.key as $k | any($keys[]; . == $k)));
     def sortchecks:
       if has("required_status_checks") then .required_status_checks |= sort_by(.context) else . end;
-    def params($keys): ((.parameters // {}) | keep($keys) | sortchecks);
+    def sortarrays: map_values(if type == "array" then sort else . end);
+    def params($keys): ((.parameters // {}) | keep($keys) | sortarrays | sortchecks);
     ($want.rules) as $wr
     | ($live.rules // []) as $lr
     | [
@@ -141,9 +142,15 @@ process_ruleset() {
     return 1
   fi
 
+  local same
+  same=$(jr --arg n "$name" '[.[] | select(.name == $n)] | length' <<< "$list")
+  if [ "$same" -gt 1 ]; then
+    echo "ERROR $repo $name: $same rulesets have this name. Resolve this by hand. The script changes none." >&2
+    return 1
+  fi
   id=$(jr --arg n "$name" '[.[] | select(.name == $n)][0].id // empty' <<< "$list")
 
-  local matches=() others=() cand_id cand_name cand
+  local matches=() others=() partial=() cand_id cand_name cand
   if [ -z "$id" ]; then
     # The list has no conditions. Read each unmanaged ruleset with the same target.
     while IFS="$tab" read -r cand_id cand_name; do
@@ -152,13 +159,19 @@ process_ruleset() {
         echo "ERROR $repo $name: cannot read the ruleset $cand_id" >&2
         return 1
       fi
-      if [ "$(jr --arg inc "$include" '[(.conditions.ref_name.include // [])[] | select(. == $inc)] | length' <<< "$cand")" -gt 0 ]; then
+      if [ "$(jr --arg inc "$include" '(.conditions.ref_name.include // []) == [$inc] and ((.conditions.ref_name.exclude // []) | length) == 0' <<< "$cand")" = true ]; then
         matches+=("$cand_id$tab$cand_name")
+      elif [ "$(jr --arg inc "$include" '[(.conditions.ref_name.include // [])[] | select(. == $inc)] | length' <<< "$cand")" -gt 0 ]; then
+        partial+=("\"$cand_name\" (id $cand_id)")
       else
         others+=("$cand_name")
       fi
     done < <(jr --arg t "$target" '.[] | select(.target == $t) | [.id, .name] | @tsv' <<< "$list")
 
+    if [ "${#partial[@]}" -gt 0 ]; then
+      echo "ERROR $repo $name: the unmanaged ruleset ${partial[*]} has the condition $include with other patterns or an exclude list. Resolve this by hand. The script adopts none." >&2
+      return 1
+    fi
     if [ "${#matches[@]}" -gt 1 ]; then
       local names=""
       for cand in "${matches[@]}"; do names="$names \"${cand#*"$tab"}\" (id ${cand%%"$tab"*})"; done

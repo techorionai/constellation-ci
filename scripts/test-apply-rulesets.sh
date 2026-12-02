@@ -18,6 +18,7 @@ mkdir -p "$bin"
 cp "$root/testdata/rulesets/fake-gh" "$bin/gh"
 chmod +x "$bin/gh"
 
+tab=$'\t'
 failures=0
 total=0
 out=""
@@ -45,7 +46,7 @@ run() {
 expect_code() { [ "$code" -eq "$2" ] || fail "$1" "exit code $code, expected $2. Output: $out"; }
 expect_out() { grep -qF -- "$2" <<< "$out" || fail "$1" "output has no '$2'. Output: $out"; }
 expect_no_out() { ! grep -qF -- "$2" <<< "$out" || fail "$1" "output has '$2'. Output: $out"; }
-count_calls() { grep -c -P "^$2\t" "$log" || true; }
+count_calls() { grep -c -E "^$2${tab}" "$log" || true; }
 expect_calls() {
   local n
   n=$(count_calls "$1" "$2")
@@ -125,8 +126,8 @@ put_case "$c" default get-22.json '{"id":22,"name":"Restrict updates and Restric
 run U3 "$c" --repo constellation-audit
 expect_code U3 0
 expect_calls U3 GET 4
-grep -qP '^GET\trepos/techorionai/constellation-audit/rulesets/21\t' "$log" || fail U3 "no GET of ruleset 21"
-grep -qP '^GET\trepos/techorionai/constellation-audit/rulesets/22\t' "$log" || fail U3 "no GET of ruleset 22"
+grep -qE "^GET${tab}repos/techorionai/constellation-audit/rulesets/21${tab}" "$log" || fail U3 "no GET of ruleset 21"
+grep -qE "^GET${tab}repos/techorionai/constellation-audit/rulesets/22${tab}" "$log" || fail U3 "no GET of ruleset 22"
 expect_calls U3 PUT 2
 expect_calls U3 POST 0
 expect_calls U3 DELETE 0
@@ -203,7 +204,7 @@ expect_calls U7 DELETE 0
 # U8. The option --repo.
 run U8 "$work/u1" --repo constellation-audit
 expect_code U8 0
-if grep -P '^[A-Z]+\trepos/techorionai/' "$log" | grep -vqF 'repos/techorionai/constellation-audit/'; then
+if grep -E "^[A-Z]+${tab}repos/techorionai/" "$log" | grep -vqF 'repos/techorionai/constellation-audit/'; then
   fail U8 "a call is for another repository"
 fi
 run U8 "$work/u1" --repo unknown-repo
@@ -264,7 +265,7 @@ expect_out U11 "ERROR constellation-audit"
 expect_out U11 "CREATED constellation-backup constellation-base-branch"
 expect_calls U11 DELETE 0
 for f in "$work"/*.log; do
-  if grep -qP '^DELETE\t' "$f"; then fail U11 "a DELETE call in $f"; fi
+  if grep -qE "^DELETE${tab}" "$f"; then fail U11 "a DELETE call in $f"; fi
 done
 
 # U13. Apply mode. Two unmanaged branch rulesets on the default branch, and no managed ruleset.
@@ -280,6 +281,55 @@ expect_out U13 '"Other main" (id 42)'
 expect_calls U13 PUT 0
 expect_calls U13 POST 1
 expect_out U13 "CREATED constellation-audit constellation-release-tags"
+
+# U14. Apply mode. An unmanaged ruleset has the managed pattern and other patterns. The script adopts none.
+c=$work/u14
+put_case "$c" default list.json "$( list_entry 51 legacy branch | list_of)"
+put_case "$c" default get-51.json '{"id":51,"name":"legacy","target":"branch","conditions":{"ref_name":{"include":["~DEFAULT_BRANCH","refs/heads/release/*"],"exclude":[]}},"rules":[]}'
+run U14 "$c" --repo constellation-audit
+expect_code U14 1
+expect_out U14 '"legacy" (id 51)'
+expect_no_out U14 "ADOPTED"
+expect_calls U14 PUT 0
+expect_calls U14 DELETE 0
+# An unmanaged ruleset with the managed pattern and an exclude list is not adopted either.
+put_case "$c" default get-51.json '{"id":51,"name":"legacy","target":"branch","conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":["refs/heads/x"]}},"rules":[]}'
+run U14 "$c" --repo constellation-audit
+expect_code U14 1
+expect_no_out U14 "ADOPTED"
+expect_calls U14 PUT 0
+
+# U15. Two rulesets have the managed name. The script writes nothing for this ruleset and exits with 1.
+c=$work/u15
+put_case "$c" default list.json "$( { list_entry 61 constellation-base-branch branch; list_entry 62 constellation-base-branch branch; } | list_of)"
+run U15 "$c" --check --repo constellation-audit
+expect_code U15 1
+expect_out U15 "2 rulesets have this name"
+run U15 "$c" --repo constellation-audit
+expect_code U15 1
+expect_out U15 "2 rulesets have this name"
+expect_calls U15 PUT 0
+
+# U16. Check mode. The live arrays are in another order than the desired arrays.
+c=$work/u16
+put_case "$c" default list.json "$( { list_entry 11 constellation-base-branch branch; list_entry 12 constellation-release-tags tag; } | list_of)"
+tmp_want=$work/u16-base.json
+jq -c '.rules |= map(if .type == "pull_request" then .parameters.allowed_merge_methods = ["merge","squash"] else . end)' "$root/rulesets/base-branch.json" > "$tmp_want"
+tree=$work/tree-u16
+mkdir -p "$tree/scripts" "$tree/rulesets"
+cp "$script" "$tree/scripts/"
+cp "$tmp_want" "$tree/rulesets/base-branch.json"
+cp "$root"/rulesets/release-tags.json "$root"/rulesets/repositories.json "$tree/rulesets/"
+put_case "$c" default get-11.json "$(live_branch 11 | jq -c '.rules |= map(if .type == "pull_request" then .parameters.allowed_merge_methods = ["squash","merge"] else . end)')"
+put_case "$c" default get-12.json "$(live_tag 12)"
+total=$((total + 1))
+log=$work/U16.log
+: > "$log"
+code=0
+out=$(FAKE_GH_LOG=$log FAKE_GH_CASE=$c PATH="$bin:$real_path" bash "$tree/scripts/apply-rulesets.sh" --check --repo constellation-audit 2>&1) || code=$?
+expect_code U16 0
+expect_out U16 "OK constellation-audit constellation-base-branch"
+expect_calls U16 PUT 0
 
 echo "Tests: $total, failures: $failures"
 [ "$failures" -eq 0 ]

@@ -241,6 +241,8 @@ The branch ruleset:
 - blocks force push and deletion,
 - has no bypass actors.
 
+Limit of the required checks: the branch ruleset has 0 approvals, thus the required checks are the only automatic gate before a merge. On `pull_request`, GitHub runs the workflow file of the PR head. A PR can change `.github/workflows/` so that a job with the name of a required check only runs `exit 0`. The check then passes, and the PR can merge with no real lint or test. A ruleset of a user account cannot stop this. Before the merge, a person must examine each change to `.github/workflows/`.
+
 The tag ruleset blocks update, force update, and deletion of a `v*` tag. It has no `creation` rule. Thus a new release can make a new tag.
 
 The settings agree with the planner skills:
@@ -261,7 +263,7 @@ scripts/apply-rulesets.sh                             # Make or update the rules
 scripts/apply-rulesets.sh --repo constellation-audit  # One repository only.
 ```
 
-The script finds a managed ruleset by its name. If a repository has none, it adopts an unmanaged ruleset that has the same `include` condition. It updates the ruleset, and the update gives it the managed name and keeps its ID. If 2 or more unmanaged rulesets agree, it adopts none and exits with code 1. It warns about other unmanaged rulesets and does not change them. The script never sends a `DELETE` request. The exit code is 0 if all rulesets are correct, 1 for drift or a failed call, and 2 for a usage error or a missing tool.
+The script finds a managed ruleset by its name. If a repository has none, it adopts an unmanaged ruleset whose `include` list is only the managed pattern and whose `exclude` list is empty. It updates the ruleset, and the update gives it the managed name and keeps its ID. If an unmanaged ruleset has the managed pattern with other patterns or an exclude list, or if 2 or more unmanaged rulesets agree, it adopts none and exits with code 1. Resolve this by hand. If 2 rulesets have the managed name, it changes none of them and exits with code 1. It warns about other unmanaged rulesets and does not change them. The script never sends a `DELETE` request. The exit code is 0 if all rulesets are correct, 1 for drift or a failed call, and 2 for a usage error or a missing tool.
 
 ### Add a repository or a check
 
