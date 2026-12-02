@@ -168,6 +168,17 @@ jobs:
           done
           exit "$status"
 
+  rulesets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the unit tests of the ruleset script
+        run: bash scripts/test-apply-rulesets.sh
+
   must-fail:
     if: vars.SELF_TEST_LOCAL != 'true'
     runs-on: ubuntu-latest
@@ -232,6 +243,7 @@ jobs:
       - image-push-guard
       - image-push-rc
       - check-repo
+      - rulesets
       - must-fail
     runs-on: ubuntu-latest
     permissions:

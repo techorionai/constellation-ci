@@ -1,0 +1,18 @@
+{
+  "owner": "techorionai",
+  "repositories": [
+    { "name": "constellation-audit", "required_checks": ["go / lint", "go / unit", "go / integration", "go / vulncheck", "image / resolve", "image / build"] },
+    { "name": "constellation-backup", "required_checks": ["go / lint", "go / unit", "go / integration", "go / vulncheck", "image / resolve", "image / build"] },
+    { "name": "constellation-ci", "required_checks": ["result"] },
+    { "name": "constellation-contracts", "required_checks": ["typespec / typespec", "lint-test"] },
+    { "name": "constellation-deploy", "required_checks": ["compose / lint", "compose / unit", "compose / integration"] },
+    { "name": "constellation-email", "required_checks": ["go / lint", "go / unit", "go / integration", "go / vulncheck", "image / resolve", "image / build"] },
+    { "name": "constellation-events", "required_checks": ["go / lint", "go / unit", "go / integration", "go / vulncheck", "image / resolve", "image / build"] },
+    { "name": "constellation-helpdesk", "required_checks": ["go / lint", "go / unit", "go / integration", "go / vulncheck", "image / resolve", "image / build", "frontend / frontend", "frontend / integration"] },
+    { "name": "constellation-identity", "required_checks": ["go / lint", "go / unit", "go / integration", "go / vulncheck", "image / resolve", "image / build"] },
+    { "name": "constellation-pager", "required_checks": ["go / lint", "go / unit", "go / integration", "go / vulncheck", "image / resolve", "image / build"] },
+    { "name": "constellation-platform-go", "required_checks": ["go / lint", "go / unit", "go / integration", "go / vulncheck"] },
+    { "name": "constellation-techorion-ai", "required_checks": ["go / lint", "go / unit", "go / integration", "go / vulncheck"] },
+    { "name": "constellation-ui-kit", "required_checks": ["frontend / frontend", "frontend / integration"] }
+  ]
+}
