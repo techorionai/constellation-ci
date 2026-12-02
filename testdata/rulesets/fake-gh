@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Fake gh command for scripts/test-apply-rulesets.sh. It supports only "gh api".
+# FAKE_GH_LOG: the log file. Each call adds one line: METHOD<TAB>path, and for a write call
+#   a second field with the request body.
+# FAKE_GH_CASE: the folder of the test case. For the path repos/<owner>/<repo>/rulesets,
+#   the response is <case>/<repo>/list.json, or <case>/default/list.json.
+#   For the path repos/<owner>/<repo>/rulesets/<id>, it is get-<id>.json in the same folders.
+#   A file <case>/<repo>/fail makes each call for this repository fail with HTTP 403.
+set -euo pipefail
+
+if [ "${1:-}" != api ]; then
+  echo "fake gh: only 'gh api' is supported" >&2
+  exit 1
+fi
+shift
+
+method=GET
+path=""
+input=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --paginate) ;;
+    --method) method=$2; shift ;;
+    --input) input=$2; shift ;;
+    *) path=$1 ;;
+  esac
+  shift
+done
+
+body=""
+if [ -n "$input" ]; then
+  body=$(cat | jq -c .)
+fi
+printf '%s\t%s\t%s\n' "$method" "$path" "$body" >> "$FAKE_GH_LOG"
+
+IFS=/ read -r _ _ repo _ id <<< "$path"
+
+if [ -f "$FAKE_GH_CASE/$repo/fail" ]; then
+  echo "gh: Forbidden (HTTP 403)" >&2
+  exit 1
+fi
+
+if [ "$method" != GET ]; then
+  echo '{"id": 999}'
+  exit 0
+fi
+
+if [ -n "$id" ]; then
+  name="get-$id.json"
+else
+  name="list.json"
+fi
+for dir in "$repo" default; do
+  if [ -f "$FAKE_GH_CASE/$dir/$name" ]; then
+    cat "$FAKE_GH_CASE/$dir/$name"
+    exit 0
+  fi
+done
+echo "gh: Not Found (HTTP 404)" >&2
+exit 1
